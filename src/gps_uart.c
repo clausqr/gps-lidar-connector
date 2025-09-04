@@ -13,7 +13,7 @@
 #include "gps_lidar_connector.h"
 #include "esp_log.h"
 
-static const char* TAG = "GPS_UART";
+// static const char* TAG = "GPS_UART";
 
 /**
  * @brief Initialize GPS UART interface
@@ -38,7 +38,7 @@ esp_err_t gps_uart_init(void)
     ret = uart_param_config(GPS_UART_NUM, &config);
     if (ret != ESP_OK)
     {
-        ESP_LOGE(TAG, "GPS UART config failed: %s", esp_err_to_name(ret));
+        //ESP_LOGE(TAG, "GPS UART config failed: %s", esp_err_to_name(ret));
         return ret;
     }
     
@@ -46,7 +46,7 @@ esp_err_t gps_uart_init(void)
                              UART_QUEUE_SIZE, NULL, 0);
     if (ret != ESP_OK)
     {
-        ESP_LOGE(TAG, "GPS UART driver install failed: %s", esp_err_to_name(ret));
+        //ESP_LOGE(TAG, "GPS UART driver install failed: %s", esp_err_to_name(ret));
         return ret;
     }
     
@@ -54,12 +54,12 @@ esp_err_t gps_uart_init(void)
                       UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE);
     if (ret != ESP_OK)
     {
-        ESP_LOGE(TAG, "GPS UART pin config failed: %s", esp_err_to_name(ret));
+        //ESP_LOGE(TAG, "GPS UART pin config failed: %s", esp_err_to_name(ret));
         uart_driver_delete(GPS_UART_NUM);
         return ret;
     }
     
-    ESP_LOGI(TAG, "GPS UART initialized successfully on port %d", GPS_UART_NUM);
+    //ESP_LOGI(TAG, "GPS UART initialized successfully on port %d", GPS_UART_NUM);
     return ESP_OK;
 }
 
@@ -77,14 +77,14 @@ esp_err_t gps_uart_read(uint8_t* data, size_t max_len, size_t* bytes_read)
 {
     if (data == NULL || bytes_read == NULL)
     {
-        ESP_LOGE(TAG, "Invalid parameters for GPS UART read");
+        //ESP_LOGE(TAG, "Invalid parameters for GPS UART read");
         return ESP_ERR_INVALID_ARG;
     }
     
     int len = uart_read_bytes(GPS_UART_NUM, data, max_len, 0);
     if (len < 0)
     {
-        ESP_LOGE(TAG, "GPS UART read failed");
+        //ESP_LOGE(TAG, "GPS UART read failed");
         return ESP_FAIL;
     }
     
@@ -105,14 +105,14 @@ esp_err_t gps_uart_write(const uint8_t* data, size_t len)
 {
     if (data == NULL)
     {
-        ESP_LOGE(TAG, "Invalid parameters for GPS UART write");
+        //ESP_LOGE(TAG, "Invalid parameters for GPS UART write");
         return ESP_ERR_INVALID_ARG;
     }
     
     int ret = uart_write_bytes(GPS_UART_NUM, data, len);
     if (ret < 0)
     {
-        ESP_LOGE(TAG, "GPS UART write failed");
+        //ESP_LOGE(TAG, "GPS UART write failed");
         return ESP_FAIL;
     }
     
@@ -131,10 +131,10 @@ esp_err_t gps_uart_deinit(void)
     esp_err_t ret = uart_driver_delete(GPS_UART_NUM);
     if (ret != ESP_OK)
     {
-        ESP_LOGE(TAG, "GPS UART deinit failed: %s", esp_err_to_name(ret));
+        //ESP_LOGE(TAG, "GPS UART deinit failed: %s", esp_err_to_name(ret));
         return ret;
     }
     
-    ESP_LOGI(TAG, "GPS UART deinitialized successfully");
+    //ESP_LOGI(TAG, "GPS UART deinitialized successfully");
     return ESP_OK;
 }
