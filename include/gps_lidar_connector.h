@@ -1,0 +1,176 @@
+/**
+ * @file gps_lidar_connector.h
+ * @brief GPS-LiDAR Connector Module Header
+ * 
+ * This module provides UART communication interfaces for GPS and LiDAR sensors
+ * on ESP32 platform. Implements modular, deterministic design with proper
+ * error handling and logging.
+ * 
+ * @author Embedded Developer
+ * @date 2024
+ */
+
+#ifndef GPS_LIDAR_CONNECTOR_H
+#define GPS_LIDAR_CONNECTOR_H
+
+#include "esp_err.h"
+#include "driver/uart.h"
+#include "driver/gpio.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "freertos/queue.h"
+
+/**
+ * @brief UART port assignments
+ */
+#define GPS_UART_NUM    0   ///< GPS sensor UART port
+#define LIDAR_UART_NUM  2   ///< LiDAR sensor UART port
+
+/**
+ * @brief GPS UART pin definitions
+ */
+#define GPS_UART_TX_PIN  17  ///< GPS UART transmit pin
+#define GPS_UART_RX_PIN  18  ///< GPS UART receive pin
+
+/**
+ * @brief LiDAR UART pin definitions
+ */
+#define LIDAR_UART_TX_PIN  19  ///< LiDAR UART transmit pin
+#define LIDAR_UART_RX_PIN  20  ///< LiDAR UART receive pin
+
+/**
+ * @brief PPS (Pulse Per Second) GPIO pin definition
+ */
+#define PPS_PIN            21  ///< PPS signal input pin (rising edge interrupt)
+
+/**
+ * @brief UART buffer sizes
+ */
+#define UART_RX_BUF_SIZE  256  ///< UART receive buffer size
+#define UART_TX_BUF_SIZE  256  ///< UART transmit buffer size
+#define UART_QUEUE_SIZE   100  ///< UART queue size
+
+/**
+ * @brief UART baud rate configuration
+ */
+#define UART_BAUD_RATE    9600  ///< Standard baud rate for GPS/LiDAR
+
+/**
+ * @brief PPS interrupt queue configuration
+ */
+#define PPS_QUEUE_SIZE    10    ///< PPS interrupt queue size
+
+/**
+ * @brief Initialize GPS UART interface
+ * 
+ * Configures and initializes UART0 for GPS communication with 9600 baud,
+ * 8 data bits, no parity, 1 stop bit. Enables both RX and TX buffers.
+ * 
+ * @return ESP_OK on success, error code on failure
+ */
+esp_err_t gps_uart_init(void);
+
+/**
+ * @brief Initialize LiDAR UART interface
+ * 
+ * Configures and initializes UART2 for LiDAR communication with 9600 baud,
+ * 8 data bits, no parity, 1 stop bit. Enables both RX and TX buffers.
+ * 
+ * @return ESP_OK on success, error code on failure
+ */
+esp_err_t lidar_uart_init(void);
+
+/**
+ * @brief Read data from GPS UART
+ * 
+ * Reads available data from GPS UART buffer. Non-blocking operation.
+ * 
+ * @param[out] data Buffer to store received data
+ * @param[in] max_len Maximum number of bytes to read
+ * @param[out] bytes_read Number of bytes actually read
+ * @return ESP_OK on success, error code on failure
+ */
+esp_err_t gps_uart_read(uint8_t* data, size_t max_len, size_t* bytes_read);
+
+/**
+ * @brief Write data to GPS UART
+ * 
+ * Sends data to GPS device via UART. Blocking operation.
+ * 
+ * @param[in] data Data to send
+ * @param[in] len Number of bytes to send
+ * @return ESP_OK on success, error code on failure
+ */
+esp_err_t gps_uart_write(const uint8_t* data, size_t len);
+
+/**
+ * @brief Read data from LiDAR UART
+ * 
+ * Reads available data from LiDAR UART buffer. Non-blocking operation.
+ * 
+ * @param[out] data Buffer to store received data
+ * @param[in] max_len Maximum number of bytes to read
+ * @param[out] bytes_read Number of bytes actually read
+ * @return ESP_OK on success, error code on failure
+ */
+esp_err_t lidar_uart_read(uint8_t* data, size_t max_len, size_t* bytes_read);
+
+/**
+ * @brief Write data to LiDAR UART
+ * 
+ * Sends data to LiDAR device via UART. Blocking operation.
+ * 
+ * @param[in] data Data to send
+ * @param[in] len Number of bytes to send
+ * @return ESP_OK on success, error code on failure
+ */
+esp_err_t lidar_uart_write(const uint8_t* data, size_t len);
+
+/**
+ * @brief Deinitialize GPS UART interface
+ * 
+ * Properly shuts down GPS UART driver and frees resources.
+ * 
+ * @return ESP_OK on success, error code on failure
+ */
+esp_err_t gps_uart_deinit(void);
+
+/**
+ * @brief Deinitialize LiDAR UART interface
+ * 
+ * Properly shuts down LiDAR UART driver and frees resources.
+ * 
+ * @return ESP_OK on success, error code on failure
+ */
+esp_err_t lidar_uart_deinit(void);
+
+/**
+ * @brief Initialize PPS GPIO interrupt
+ * 
+ * Configures GPIO pin for PPS signal with rising edge interrupt.
+ * Sets up interrupt queue and handler for precise timing synchronization.
+ * 
+ * @return ESP_OK on success, error code on failure
+ */
+esp_err_t pps_gpio_init(void);
+
+/**
+ * @brief Deinitialize PPS GPIO interrupt
+ * 
+ * Properly shuts down PPS GPIO interrupt and frees resources.
+ * 
+ * @return ESP_OK on success, error code on failure
+ */
+esp_err_t pps_gpio_deinit(void);
+
+/**
+ * @brief PPS interrupt handler task
+ * 
+ * FreeRTOS task that processes PPS interrupt events from the queue.
+ * This task runs at high priority to ensure precise timing handling.
+ * 
+ * @param[in] pvParameters Task parameters (unused)
+ */
+void pps_interrupt_task(void* pvParameters);
+
+#endif // GPS_LIDAR_CONNECTOR_H
