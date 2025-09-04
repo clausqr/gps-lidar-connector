@@ -17,7 +17,7 @@
 #include "freertos/queue.h"
 #include "string.h"
 
-static const char* TAG = "GPS_CAPTURE";
+//static const char* TAG = "GPS_CAPTURE";
 
 /**
  * @brief GPS message capture task
@@ -36,7 +36,7 @@ void gps_capture_task(void* pvParameters)
     size_t message_pos = 0;
     uint32_t start_time = 0;
     
-    ESP_LOGI(TAG, "GPS capture task started");
+    //ESP_LOGI(TAG, "GPS capture task started");
     
     while (1)
     {
@@ -46,7 +46,7 @@ void gps_capture_task(void* pvParameters)
             start_time = get_system_time_ms();
             message_pos = 0;
             
-            ESP_LOGI(TAG, "GPS capture window opened at %lu ms", start_time);
+            //ESP_LOGI(TAG, "GPS capture window opened at %lu ms", start_time);
             
             // Capture GPS messages for 150ms window
             while (gps_capture_active && 
@@ -66,10 +66,17 @@ void gps_capture_task(void* pvParameters)
                         {
                             if (message_pos > 0)
                             {
+                                // Add NMEA standard termination (CRLF)
+                                if (message_pos < GPS_MSG_MAX_LENGTH - 2)
+                                {
+                                    message_buffer[message_pos] = '\r';
+                                    message_buffer[message_pos + 1] = '\n';
+                                    message_pos += 2;
+                                }
                                 message_buffer[message_pos] = '\0';
                                 
                                 // Check if it's a GPRMC message
-                                if (is_gprmc_message(message_buffer, message_pos))
+                                if (is_gprmc_message(message_buffer, message_pos - 2)) // -2 to exclude CRLF
                                 {
                                     // Create GPS message structure
                                     gps_message_t gps_msg = {0};
@@ -81,11 +88,13 @@ void gps_capture_task(void* pvParameters)
                                     // Send to GPRMC queue
                                     if (xQueueSend(gprmc_queue, &gps_msg, 0) == pdTRUE)
                                     {
-                                        ESP_LOGI(TAG, "GPRMC message captured: %s", gps_msg.message);
+                                        //ESP_LOGI(TAG, "GPRMC message captured and queued: %s", gps_msg.message);
+                                        //UBaseType_t queue_items = uxQueueMessagesWaiting(gprmc_queue);
+                                        //ESP_LOGI(TAG, "GPRMC queue now has %u messages", (unsigned int)queue_items);
                                     }
                                     else
                                     {
-                                        ESP_LOGW(TAG, "GPRMC queue full, message dropped");
+                                        //ESP_LOGW(TAG, "GPRMC queue full, message dropped");
                                     }
                                 }
                                 
@@ -103,8 +112,8 @@ void gps_capture_task(void* pvParameters)
                 vTaskDelay(pdMS_TO_TICKS(1));
             }
             
-            ESP_LOGI(TAG, "GPS capture window closed after %lu ms", 
-                     get_system_time_ms() - start_time);
+            //ESP_LOGI(TAG, "GPS capture window closed after %lu ms", 
+            //         get_system_time_ms() - start_time);
         }
         
         // Wait for next capture window
