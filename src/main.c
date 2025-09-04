@@ -29,13 +29,13 @@ void app_main(void)
 {
     esp_err_t ret = ESP_OK;
     
-    ESP_LOGI(TAG, "GPS-LiDAR Connector starting...");
+    //ESP_LOGI(TAG, "GPS-LiDAR Connector starting...");
     
     // Initialize GPS UART
     ret = gps_uart_init();
     if (ret != ESP_OK)
     {
-        ESP_LOGE(TAG, "Failed to initialize GPS UART, aborting");
+        //ESP_LOGE(TAG, "Failed to initialize GPS UART, aborting");
         return;
     }
     
@@ -43,7 +43,7 @@ void app_main(void)
     ret = lidar_uart_init();
     if (ret != ESP_OK)
     {
-        ESP_LOGE(TAG, "Failed to initialize LiDAR UART, cleaning up GPS");
+        //ESP_LOGE(TAG, "Failed to initialize LiDAR UART, cleaning up GPS");
         gps_uart_deinit();
         return;
     }
@@ -52,7 +52,7 @@ void app_main(void)
     ret = pps_gpio_init();
     if (ret != ESP_OK)
     {
-        ESP_LOGE(TAG, "Failed to initialize PPS GPIO, cleaning up UARTs");
+        //ESP_LOGE(TAG, "Failed to initialize PPS GPIO, cleaning up UARTs");
         lidar_uart_deinit();
         gps_uart_deinit();
         return;
@@ -62,7 +62,7 @@ void app_main(void)
     ret = pps_filtered_gpio_init();
     if (ret != ESP_OK)
     {
-        ESP_LOGE(TAG, "Failed to initialize PPS filtered output GPIO, cleaning up");
+        //ESP_LOGE(TAG, "Failed to initialize PPS filtered output GPIO, cleaning up");
         pps_gpio_deinit();
         lidar_uart_deinit();
         gps_uart_deinit();
@@ -73,7 +73,7 @@ void app_main(void)
     BaseType_t task_ret = xTaskCreate(gps_capture_task, "gps_capture", PPS_TASK_STACK_SIZE, NULL, GPS_TASK_PRIORITY, NULL);
     if (task_ret != pdPASS)
     {
-        ESP_LOGE(TAG, "Failed to create GPS capture task");
+        //ESP_LOGE(TAG, "Failed to create GPS capture task");
         pps_filtered_gpio_deinit();
         pps_gpio_deinit();
         lidar_uart_deinit();
@@ -85,7 +85,7 @@ void app_main(void)
     task_ret = xTaskCreate(lidar_comm_task, "lidar_comm", PPS_TASK_STACK_SIZE, NULL, LIDAR_TASK_PRIORITY, NULL);
     if (task_ret != pdPASS)
     {
-        ESP_LOGE(TAG, "Failed to create LiDAR communication task");
+        //ESP_LOGE(TAG, "Failed to create LiDAR communication task");
         pps_filtered_gpio_deinit();
         pps_gpio_deinit();
         lidar_uart_deinit();
@@ -93,8 +93,8 @@ void app_main(void)
         return;
     }
     
-    ESP_LOGI(TAG, "GPS-LiDAR Connector initialized successfully");
-    ESP_LOGI(TAG, "Timing protocol: GPS capture 0-150ms, LiDAR comm 150-650ms");
+    //ESP_LOGI(TAG, "GPS-LiDAR Connector initialized successfully");
+    //ESP_LOGI(TAG, "Timing protocol: GPS capture 0-150ms, LiDAR comm 150-650ms");
     
     // Main application loop - tasks handle the timing protocol
     while (1)
@@ -103,6 +103,6 @@ void app_main(void)
         vTaskDelay(pdMS_TO_TICKS(1000)); // 1 second delay
         
         // Log system status periodically
-        ESP_LOGI(TAG, "System running - PPS timing protocol active");
+        //ESP_LOGI(TAG, "System running - PPS timing protocol active");
     }
 }
