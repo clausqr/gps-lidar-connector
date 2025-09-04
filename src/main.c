@@ -3,8 +3,8 @@
  * @brief GPS-LiDAR Connector Main Application
  * 
  * Main application entry point for GPS-LiDAR connector on ESP32.
- * Initializes UART interfaces and manages communication between
- * GPS and LiDAR sensors.
+ * Implements PPS-triggered timing protocol for GPS message capture
+ * and LiDAR communication with precise timing windows.
  * 
  * @author claus
  * @date 2025
@@ -20,8 +20,10 @@ static const char* TAG = "GPS_LIDAR_CONNECTOR";
 /**
  * @brief Main application entry point
  * 
- * Initializes GPS and LiDAR UART interfaces and enters main application loop.
- * Implements proper error handling and graceful shutdown on failure.
+ * Initializes GPS and LiDAR UART interfaces, PPS GPIO interrupt,
+ * and starts the timing protocol tasks.
+ * 
+ * @return ESP_OK on success, error code on failure
  */
 void app_main(void)
 {
@@ -46,16 +48,48 @@ void app_main(void)
         return;
     }
     
-    ESP_LOGI(TAG, "GPS-LiDAR Connector initialized successfully");
+    // Initialize PPS GPIO interrupt and timing tasks
+    ret = pps_gpio_init();
+    if (ret != ESP_OK)
+    {
+        ESP_LOGE(TAG, "Failed to initialize PPS GPIO, cleaning up UARTs");
+        lidar_uart_deinit();
+        gps_uart_deinit();
+        return;
+    }
     
-    // Main application loop
+    // Create GPS capture task (high priority)
+    BaseType_t task_ret = xTaskCreate(gps_capture_task, "gps_capture", 2048, NULL, 5, NULL);
+    if (task_ret != pdPASS)
+    {
+        ESP_LOGE(TAG, "Failed to create GPS capture task");
+        pps_gpio_deinit();
+        lidar_uart_deinit();
+        gps_uart_deinit();
+        return;
+    }
+    
+    // Create LiDAR communication task (medium priority)
+    task_ret = xTaskCreate(lidar_comm_task, "lidar_comm", 2048, NULL, 4, NULL);
+    if (task_ret != pdPASS)
+    {
+        ESP_LOGE(TAG, "Failed to create LiDAR communication task");
+        pps_gpio_deinit();
+        lidar_uart_deinit();
+        gps_uart_deinit();
+        return;
+    }
+    
+    ESP_LOGI(TAG, "GPS-LiDAR Connector initialized successfully");
+    ESP_LOGI(TAG, "Timing protocol: GPS capture 0-150ms, LiDAR comm 150-650ms");
+    
+    // Main application loop - tasks handle the timing protocol
     while (1)
     {
-        // TODO: Implement main application logic here
-        // - Read from GPS and LiDAR
-        // - Process data
-        // - Handle communication between devices
+        // Tasks handle all the work, main loop just monitors
+        vTaskDelay(pdMS_TO_TICKS(1000)); // 1 second delay
         
-        vTaskDelay(pdMS_TO_TICKS(100)); // 100ms delay
+        // Log system status periodically
+        ESP_LOGI(TAG, "System running - PPS timing protocol active");
     }
 }
