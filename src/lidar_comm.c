@@ -18,17 +18,6 @@
 
 static const char* TAG = "LIDAR_COMM";
 
-// External references to timing control variables
-extern volatile bool lidar_comm_active;
-extern QueueHandle_t gprmc_queue;
-
-// GPS message structure
-typedef struct {
-    char message[GPS_MSG_MAX_LENGTH + 1];
-    uint32_t timestamp;
-    size_t length;
-} gps_message_t;
-
 /**
  * @brief LiDAR communication task
  * 
@@ -39,7 +28,8 @@ typedef struct {
  */
 void lidar_comm_task(void* pvParameters)
 {
-    gps_message_t gps_msg;
+    // Use static message structure to reduce stack usage
+    static gps_message_t gps_msg;
     uint32_t start_time = 0;
     
     ESP_LOGI(TAG, "LiDAR communication task started");

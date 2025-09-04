@@ -19,17 +19,6 @@
 
 static const char* TAG = "GPS_CAPTURE";
 
-// External references to timing control variables
-extern volatile bool gps_capture_active;
-extern QueueHandle_t gprmc_queue;
-
-// GPS message structure
-typedef struct {
-    char message[GPS_MSG_MAX_LENGTH + 1];
-    uint32_t timestamp;
-    size_t length;
-} gps_message_t;
-
 /**
  * @brief GPS message capture task
  * 
@@ -40,9 +29,10 @@ typedef struct {
  */
 void gps_capture_task(void* pvParameters)
 {
-    uint8_t rx_buffer[GPS_MSG_BUFFER_SIZE];
+    // Use static buffers to reduce stack usage
+    static uint8_t rx_buffer[GPS_MSG_BUFFER_SIZE];
+    static char message_buffer[GPS_MSG_MAX_LENGTH + 1];
     size_t bytes_read = 0;
-    char message_buffer[GPS_MSG_MAX_LENGTH + 1];
     size_t message_pos = 0;
     uint32_t start_time = 0;
     
