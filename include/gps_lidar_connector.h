@@ -79,7 +79,7 @@
 /**
  * @brief Queue configuration
  */
-#define GPRMC_QUEUE_SIZE       5     ///< Size of GPRMC message queue
+#define GPRMC_QUEUE_SIZE       1     ///< Size of GPRMC message queue
 #define GPIO_ISR_SERVICE_FLAGS 0     ///< Flags for GPIO ISR service installation
 
 /**
@@ -87,7 +87,7 @@
  */
 #define GPS_CAPTURE_WINDOW_MS    500  ///< GPS message capture window (ms) - extended
 #define LIDAR_COMM_WINDOW_MS     500  ///< LiDAR communication window (ms)
-#define LIDAR_COMM_START_MS      150  ///< LiDAR communication start delay (ms)
+#define LIDAR_COMM_START_MS      200  ///< LiDAR communication start delay (ms)
 #define LIDAR_COMM_END_MS        650  ///< LiDAR communication end delay (ms)
 
 /**
