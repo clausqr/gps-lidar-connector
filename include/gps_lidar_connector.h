@@ -61,6 +61,21 @@
 #define PPS_QUEUE_SIZE    10    ///< PPS interrupt queue size
 
 /**
+ * @brief Timing protocol configuration
+ */
+#define GPS_CAPTURE_WINDOW_MS    150  ///< GPS message capture window (ms)
+#define LIDAR_COMM_WINDOW_MS     500  ///< LiDAR communication window (ms)
+#define LIDAR_COMM_START_MS      150  ///< LiDAR communication start delay (ms)
+#define LIDAR_COMM_END_MS        650  ///< LiDAR communication end delay (ms)
+
+/**
+ * @brief GPS message configuration
+ */
+#define GPS_MSG_BUFFER_SIZE      256  ///< GPS message buffer size
+#define GPRMC_MSG_PREFIX        "$GPRMC"  ///< GPRMC message prefix
+#define GPS_MSG_MAX_LENGTH      82    ///< Maximum GPS message length (NMEA standard)
+
+/**
  * @brief Initialize GPS UART interface
  * 
  * Configures and initializes UART0 for GPS communication with 9600 baud,
@@ -172,5 +187,55 @@ esp_err_t pps_gpio_deinit(void);
  * @param[in] pvParameters Task parameters (unused)
  */
 void pps_interrupt_task(void* pvParameters);
+
+/**
+ * @brief GPS message capture task
+ * 
+ * FreeRTOS task that captures GPS messages during the 0-150ms window
+ * after PPS rising edge. Filters and buffers GPRMC messages.
+ * 
+ * @param[in] pvParameters Task parameters (unused)
+ */
+void gps_capture_task(void* pvParameters);
+
+/**
+ * @brief LiDAR communication task
+ * 
+ * FreeRTOS task that handles LiDAR communication during the 150-650ms
+ * window after PPS rising edge. Forwards GPRMC messages to LiDAR.
+ * 
+ * @param[in] pvParameters Task parameters (unused)
+ */
+void lidar_comm_task(void* pvParameters);
+
+/**
+ * @brief Check if GPS message is GPRMC type
+ * 
+ * Validates if the received GPS message is a valid GPRMC message.
+ * 
+ * @param[in] message GPS message to validate
+ * @param[in] length Message length
+ * @return true if valid GPRMC message, false otherwise
+ */
+bool is_gprmc_message(const char* message, size_t length);
+
+/**
+ * @brief Get current system time in milliseconds
+ * 
+ * Returns current system time in milliseconds for timing calculations.
+ * 
+ * @return Current time in milliseconds
+ */
+uint32_t get_system_time_ms(void);
+
+/**
+ * @brief PPS timer task
+ * 
+ * FreeRTOS task that handles timing windows for GPS capture and LiDAR communication.
+ * This task manages the 150ms delay and window timing.
+ * 
+ * @param[in] pvParameters Task parameters (unused)
+ */
+void pps_timer_task(void* pvParameters);
 
 #endif // GPS_LIDAR_CONNECTOR_H
