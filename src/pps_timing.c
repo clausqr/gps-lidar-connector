@@ -21,23 +21,9 @@
 
 static const char* TAG = "PPS_TIMING";
 
-// PPS interrupt queue handle
-static QueueHandle_t pps_queue = NULL;
-
-// GPS message queue for GPRMC messages
-static QueueHandle_t gprmc_queue = NULL;
-
-// Timing control variables
-static volatile bool gps_capture_active = false;
-static volatile bool lidar_comm_active = false;
-static volatile uint32_t pps_timestamp = 0;
-
-// GPS message structure
-typedef struct {
-    char message[GPS_MSG_MAX_LENGTH + 1];
-    uint32_t timestamp;
-    size_t length;
-} gps_message_t;
+// PPS filtering: process 1 out of every 5 PPS pulses (5Hz -> 1Hz)
+static volatile uint32_t pps_counter = 0;
+#define PPS_SKIP_COUNT 4  // Skip 4, process 1 (5Hz -> 1Hz)
 
 /**
  * @brief PPS GPIO interrupt handler
@@ -52,6 +38,23 @@ static void IRAM_ATTR pps_gpio_isr_handler(void* arg)
     uint32_t gpio_num = (uint32_t) arg;
     BaseType_t xHigherPriorityTaskWoken = pdFALSE;
     
+    // Increment PPS counter and check if we should process this pulse
+    pps_counter++;
+    
+    // Only process every 5th PPS pulse (5Hz -> 1Hz)
+    if (pps_counter > PPS_SKIP_COUNT)
+    {
+        pps_counter = 0;  // Reset counter
+        
+        // Generate synchronized pulse on filtered PPS output pin
+        // Use direct register access for minimum delay
+        GPIO.out_w1ts = (1ULL << PPS_FILTERED_PIN);
+        
+        // Create task to handle pulse end (100ms later)
+        // This task will be created from ISR context
+        xTaskCreate(pps_pulse_end_task, "pps_pulse_end", 2048, NULL, 7, NULL);
+    }
+    
     // Send interrupt event to queue
     xQueueSendFromISR(pps_queue, &gpio_num, &xHigherPriorityTaskWoken);
     
@@ -62,36 +65,6 @@ static void IRAM_ATTR pps_gpio_isr_handler(void* arg)
     }
 }
 
-/**
- * @brief Get current system time in milliseconds
- * 
- * Returns current system time in milliseconds for timing calculations.
- * 
- * @return Current time in milliseconds
- */
-uint32_t get_system_time_ms(void)
-{
-    return (uint32_t)(esp_timer_get_time() / 1000);
-}
-
-/**
- * @brief Check if GPS message is GPRMC type
- * 
- * Validates if the received GPS message is a valid GPRMC message.
- * 
- * @param[in] message GPS message to validate
- * @param[in] length Message length
- * @return true if valid GPRMC message, false otherwise
- */
-bool is_gprmc_message(const char* message, size_t length)
-{
-    if (message == NULL || length < strlen(GPRMC_MSG_PREFIX))
-    {
-        return false;
-    }
-    
-    return (strncmp(message, GPRMC_MSG_PREFIX, strlen(GPRMC_MSG_PREFIX)) == 0);
-}
 
 /**
  * @brief PPS interrupt handler task
@@ -125,12 +98,23 @@ void pps_interrupt_task(void* pvParameters)
             ESP_LOGI(TAG, "PPS #%lu received on GPIO %lu, time since last: %lu ms", 
                      pps_count, gpio_num, time_diff);
             
-            // Start GPS capture window (0-150ms)
-            gps_capture_active = true;
-            
-            // Schedule LiDAR communication window (150-650ms)
-            // Create a timer task to handle the timing
-            xTaskCreate(pps_timer_task, "pps_timer", 2048, NULL, 4, NULL);
+            // Check if this PPS was processed (pulse generated in ISR)
+            // The ISR already handled the filtering and pulse generation
+            if (pps_counter == 0)  // Counter was reset in ISR, meaning this pulse was processed
+            {
+                ESP_LOGI(TAG, "Processing PPS pulse (1Hz rate)");
+                
+                // Start GPS capture window (0-150ms)
+                gps_capture_active = true;
+                
+                // Schedule LiDAR communication window (150-650ms)
+                // Create a timer task to handle the timing
+                xTaskCreate(pps_timer_task, "pps_timer", 4096, NULL, 4, NULL);
+            }
+            else
+            {
+                ESP_LOGI(TAG, "Skipping PPS pulse (%lu/%u)", pps_counter, (unsigned int)(PPS_SKIP_COUNT + 1));
+            }
         }
     }
 }
@@ -161,6 +145,26 @@ void pps_timer_task(void* pvParameters)
     gps_capture_active = false;
     
     ESP_LOGI(TAG, "PPS cycle completed");
+    
+    // Delete this temporary task
+    vTaskDelete(NULL);
+}
+
+/**
+ * @brief PPS pulse end task
+ * 
+ * FreeRTOS task that handles the end of PPS filtered pulse.
+ * This task waits 100ms and then sets the PPS filtered pin to LOW.
+ * 
+ * @param[in] pvParameters Task parameters (unused)
+ */
+void pps_pulse_end_task(void* pvParameters)
+{
+    // Wait for 100ms pulse duration
+    vTaskDelay(pdMS_TO_TICKS(100));
+    
+    // Set PPS filtered pin to LOW using direct register access
+    GPIO.out_w1tc = (1ULL << PPS_FILTERED_PIN);
     
     // Delete this temporary task
     vTaskDelete(NULL);
@@ -241,7 +245,7 @@ esp_err_t pps_gpio_init(void)
     }
     
     // Create PPS interrupt processing task (highest priority)
-    BaseType_t task_ret = xTaskCreate(pps_interrupt_task, "pps_task", 2048, NULL, 6, NULL);
+    BaseType_t task_ret = xTaskCreate(pps_interrupt_task, "pps_task", 4096, NULL, 6, NULL);
     if (task_ret != pdPASS)
     {
         ESP_LOGE(TAG, "Failed to create PPS interrupt task");
@@ -289,5 +293,56 @@ esp_err_t pps_gpio_deinit(void)
     }
     
     ESP_LOGI(TAG, "PPS GPIO interrupt deinitialized successfully");
+    return ESP_OK;
+}
+
+/**
+ * @brief Initialize PPS filtered output GPIO
+ * 
+ * Configures GPIO pin for PPS filtered output (1Hz signal).
+ * 
+ * @return ESP_OK on success, error code on failure
+ */
+esp_err_t pps_filtered_gpio_init(void)
+{
+    // Configure PPS filtered output pin
+    gpio_config_t io_conf = {
+        .intr_type = GPIO_INTR_DISABLE,
+        .mode = GPIO_MODE_OUTPUT,
+        .pin_bit_mask = (1ULL << PPS_FILTERED_PIN),
+        .pull_down_en = GPIO_PULLDOWN_DISABLE,
+        .pull_up_en = GPIO_PULLUP_DISABLE,
+    };
+    
+    esp_err_t ret = gpio_config(&io_conf);
+    if (ret != ESP_OK)
+    {
+        ESP_LOGE(TAG, "Failed to configure PPS filtered output GPIO: %s", esp_err_to_name(ret));
+        return ret;
+    }
+    
+    // Set initial state to LOW using direct register access
+    GPIO.out_w1tc = (1ULL << PPS_FILTERED_PIN);
+    
+    ESP_LOGI(TAG, "PPS filtered output GPIO initialized on pin %d", PPS_FILTERED_PIN);
+    return ESP_OK;
+}
+
+/**
+ * @brief Deinitialize PPS filtered output GPIO
+ * 
+ * Cleans up PPS filtered output GPIO resources.
+ * 
+ * @return ESP_OK on success, error code on failure
+ */
+esp_err_t pps_filtered_gpio_deinit(void)
+{
+    // Set pin to LOW before deinitializing using direct register access
+    GPIO.out_w1tc = (1ULL << PPS_FILTERED_PIN);
+    
+    // Reset pin configuration
+    gpio_reset_pin(PPS_FILTERED_PIN);
+    
+    ESP_LOGI(TAG, "PPS filtered output GPIO deinitialized");
     return ESP_OK;
 }

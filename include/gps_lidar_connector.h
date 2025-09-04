@@ -39,9 +39,10 @@
 #define LIDAR_UART_RX_PIN  20  ///< LiDAR UART receive pin
 
 /**
- * @brief PPS (Pulse Per Second) GPIO pin definition
+ * @brief PPS (Pulse Per Second) GPIO pin definitions
  */
 #define PPS_PIN            21  ///< PPS signal input pin (rising edge interrupt)
+#define PPS_FILTERED_PIN   22  ///< PPS filtered output pin (1Hz output)
 
 /**
  * @brief UART buffer sizes
@@ -179,6 +180,24 @@ esp_err_t pps_gpio_init(void);
 esp_err_t pps_gpio_deinit(void);
 
 /**
+ * @brief Initialize PPS filtered output GPIO
+ * 
+ * Configures GPIO pin for PPS filtered output (1Hz signal).
+ * 
+ * @return ESP_OK on success, error code on failure
+ */
+esp_err_t pps_filtered_gpio_init(void);
+
+/**
+ * @brief Deinitialize PPS filtered output GPIO
+ * 
+ * Cleans up PPS filtered output GPIO resources.
+ * 
+ * @return ESP_OK on success, error code on failure
+ */
+esp_err_t pps_filtered_gpio_deinit(void);
+
+/**
  * @brief PPS interrupt handler task
  * 
  * FreeRTOS task that processes PPS interrupt events from the queue.
@@ -237,5 +256,31 @@ uint32_t get_system_time_ms(void);
  * @param[in] pvParameters Task parameters (unused)
  */
 void pps_timer_task(void* pvParameters);
+
+/**
+ * @brief PPS pulse end task
+ * 
+ * FreeRTOS task that handles the end of PPS filtered pulse.
+ * This task waits 100ms and then sets the PPS filtered pin to LOW.
+ * 
+ * @param[in] pvParameters Task parameters (unused)
+ */
+void pps_pulse_end_task(void* pvParameters);
+
+/**
+ * @brief GPS message structure
+ */
+typedef struct {
+    char message[GPS_MSG_MAX_LENGTH + 1];
+    uint32_t timestamp;
+    size_t length;
+} gps_message_t;
+
+// Global shared variables (defined in shared_data.c)
+extern QueueHandle_t pps_queue;
+extern QueueHandle_t gprmc_queue;
+extern volatile bool gps_capture_active;
+extern volatile bool lidar_comm_active;
+extern volatile uint32_t pps_timestamp;
 
 #endif // GPS_LIDAR_CONNECTOR_H
