@@ -62,6 +62,27 @@
 #define PPS_QUEUE_SIZE    10    ///< PPS interrupt queue size
 
 /**
+ * @brief PPS filtering configuration
+ */
+#define PPS_SKIP_COUNT    4     ///< Number of PPS pulses to skip (5Hz -> 1Hz)
+#define PPS_FILTERED_PULSE_DURATION_US  100000  ///< PPS filtered pulse duration in microseconds (100ms)
+
+/**
+ * @brief Task configuration
+ */
+#define PPS_TASK_STACK_SIZE    4096  ///< Stack size for PPS timing tasks
+#define PPS_TASK_PRIORITY      6     ///< Priority for PPS interrupt task (highest)
+#define PPS_TIMER_TASK_PRIORITY 4    ///< Priority for PPS timer task
+#define GPS_TASK_PRIORITY      5     ///< Priority for GPS capture task
+#define LIDAR_TASK_PRIORITY    4     ///< Priority for LiDAR communication task
+
+/**
+ * @brief Queue configuration
+ */
+#define GPRMC_QUEUE_SIZE       5     ///< Size of GPRMC message queue
+#define GPIO_ISR_SERVICE_FLAGS 0     ///< Flags for GPIO ISR service installation
+
+/**
  * @brief Timing protocol configuration
  */
 #define GPS_CAPTURE_WINDOW_MS    150  ///< GPS message capture window (ms)

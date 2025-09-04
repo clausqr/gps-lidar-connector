@@ -17,13 +17,16 @@
 #include "freertos/task.h"
 #include "freertos/queue.h"
 #include "driver/gpio.h"
+#include "soc/gpio_struct.h"
 #include "string.h"
 
 static const char* TAG = "PPS_TIMING";
 
 // PPS filtering: process 1 out of every 5 PPS pulses (5Hz -> 1Hz)
 static volatile uint32_t pps_counter = 0;
-#define PPS_SKIP_COUNT 4  // Skip 4, process 1 (5Hz -> 1Hz)
+
+// Hardware timer for precise PPS pulse timing
+static esp_timer_handle_t pps_pulse_timer = NULL;
 
 /**
  * @brief PPS GPIO interrupt handler
@@ -44,15 +47,14 @@ static void IRAM_ATTR pps_gpio_isr_handler(void* arg)
     // Only process every 5th PPS pulse (5Hz -> 1Hz)
     if (pps_counter > PPS_SKIP_COUNT)
     {
-        pps_counter = 0;  // Reset counter
+
         
         // Generate synchronized pulse on filtered PPS output pin
         // Use direct register access for minimum delay
         GPIO.out_w1ts = (1ULL << PPS_FILTERED_PIN);
-        
-        // Create task to handle pulse end (100ms later)
-        // This task will be created from ISR context
-        xTaskCreate(pps_pulse_end_task, "pps_pulse_end", 2048, NULL, 7, NULL);
+        pps_counter = 0;  // Reset counter       
+        // Start hardware timer for precise pulse duration
+        esp_timer_start_once(pps_pulse_timer, PPS_FILTERED_PULSE_DURATION_US);
     }
     
     // Send interrupt event to queue
@@ -109,7 +111,7 @@ void pps_interrupt_task(void* pvParameters)
                 
                 // Schedule LiDAR communication window (150-650ms)
                 // Create a timer task to handle the timing
-                xTaskCreate(pps_timer_task, "pps_timer", 4096, NULL, 4, NULL);
+                xTaskCreate(pps_timer_task, "pps_timer", PPS_TASK_STACK_SIZE, NULL, PPS_TIMER_TASK_PRIORITY, NULL);
             }
             else
             {
@@ -151,23 +153,19 @@ void pps_timer_task(void* pvParameters)
 }
 
 /**
- * @brief PPS pulse end task
+ * @brief PPS pulse end timer callback
  * 
- * FreeRTOS task that handles the end of PPS filtered pulse.
- * This task waits 100ms and then sets the PPS filtered pin to LOW.
+ * Hardware timer callback that handles the end of PPS filtered pulse.
+ * This callback is called with microsecond precision after exactly PPS_FILTERED_PULSE_DURATION_US.
  * 
- * @param[in] pvParameters Task parameters (unused)
+ * @param[in] arg Timer argument (unused)
  */
-void pps_pulse_end_task(void* pvParameters)
+static void pps_pulse_end_callback(void* arg)
 {
-    // Wait for 100ms pulse duration
-    vTaskDelay(pdMS_TO_TICKS(100));
-    
     // Set PPS filtered pin to LOW using direct register access
     GPIO.out_w1tc = (1ULL << PPS_FILTERED_PIN);
     
-    // Delete this temporary task
-    vTaskDelete(NULL);
+    ESP_LOGD(TAG, "PPS filtered pulse ended (%lu us)", PPS_FILTERED_PULSE_DURATION_US);
 }
 
 /**
@@ -191,7 +189,7 @@ esp_err_t pps_gpio_init(void)
     }
     
     // Create GPRMC message queue
-    gprmc_queue = xQueueCreate(5, sizeof(gps_message_t));
+    gprmc_queue = xQueueCreate(GPRMC_QUEUE_SIZE, sizeof(gps_message_t));
     if (gprmc_queue == NULL)
     {
         ESP_LOGE(TAG, "Failed to create GPRMC message queue");
@@ -221,7 +219,7 @@ esp_err_t pps_gpio_init(void)
     }
     
     // Install GPIO ISR service
-    ret = gpio_install_isr_service(0);
+    ret = gpio_install_isr_service(GPIO_ISR_SERVICE_FLAGS);
     if (ret != ESP_OK && ret != ESP_ERR_INVALID_STATE)
     {
         ESP_LOGE(TAG, "GPIO ISR service install failed: %s", esp_err_to_name(ret));
@@ -244,11 +242,32 @@ esp_err_t pps_gpio_init(void)
         return ret;
     }
     
+    // Create hardware timer for precise PPS pulse timing
+    const esp_timer_create_args_t timer_args = {
+        .callback = &pps_pulse_end_callback,
+        .arg = NULL,
+        .name = "pps_pulse_timer"
+    };
+    
+    ret = esp_timer_create(&timer_args, &pps_pulse_timer);
+    if (ret != ESP_OK)
+    {
+        ESP_LOGE(TAG, "Failed to create PPS pulse timer: %s", esp_err_to_name(ret));
+        gpio_isr_handler_remove(PPS_PIN);
+        vQueueDelete(pps_queue);
+        vQueueDelete(gprmc_queue);
+        pps_queue = NULL;
+        gprmc_queue = NULL;
+        return ret;
+    }
+    
     // Create PPS interrupt processing task (highest priority)
-    BaseType_t task_ret = xTaskCreate(pps_interrupt_task, "pps_task", 4096, NULL, 6, NULL);
+    BaseType_t task_ret = xTaskCreate(pps_interrupt_task, "pps_task", PPS_TASK_STACK_SIZE, NULL, PPS_TASK_PRIORITY, NULL);
     if (task_ret != pdPASS)
     {
         ESP_LOGE(TAG, "Failed to create PPS interrupt task");
+        esp_timer_delete(pps_pulse_timer);
+        pps_pulse_timer = NULL;
         gpio_isr_handler_remove(PPS_PIN);
         vQueueDelete(pps_queue);
         vQueueDelete(gprmc_queue);
@@ -271,6 +290,14 @@ esp_err_t pps_gpio_init(void)
 esp_err_t pps_gpio_deinit(void)
 {
     esp_err_t ret = ESP_OK;
+    
+    // Stop and delete hardware timer
+    if (pps_pulse_timer != NULL)
+    {
+        esp_timer_stop(pps_pulse_timer);
+        esp_timer_delete(pps_pulse_timer);
+        pps_pulse_timer = NULL;
+    }
     
     // Remove ISR handler
     ret = gpio_isr_handler_remove(PPS_PIN);

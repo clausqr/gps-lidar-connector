@@ -70,7 +70,7 @@ void app_main(void)
     }
     
     // Create GPS capture task (high priority)
-    BaseType_t task_ret = xTaskCreate(gps_capture_task, "gps_capture", 4096, NULL, 5, NULL);
+    BaseType_t task_ret = xTaskCreate(gps_capture_task, "gps_capture", PPS_TASK_STACK_SIZE, NULL, GPS_TASK_PRIORITY, NULL);
     if (task_ret != pdPASS)
     {
         ESP_LOGE(TAG, "Failed to create GPS capture task");
@@ -82,7 +82,7 @@ void app_main(void)
     }
     
     // Create LiDAR communication task (medium priority)
-    task_ret = xTaskCreate(lidar_comm_task, "lidar_comm", 4096, NULL, 4, NULL);
+    task_ret = xTaskCreate(lidar_comm_task, "lidar_comm", PPS_TASK_STACK_SIZE, NULL, LIDAR_TASK_PRIORITY, NULL);
     if (task_ret != pdPASS)
     {
         ESP_LOGE(TAG, "Failed to create LiDAR communication task");
