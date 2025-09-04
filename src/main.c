@@ -58,11 +58,23 @@ void app_main(void)
         return;
     }
     
+    // Initialize PPS filtered output GPIO
+    ret = pps_filtered_gpio_init();
+    if (ret != ESP_OK)
+    {
+        ESP_LOGE(TAG, "Failed to initialize PPS filtered output GPIO, cleaning up");
+        pps_gpio_deinit();
+        lidar_uart_deinit();
+        gps_uart_deinit();
+        return;
+    }
+    
     // Create GPS capture task (high priority)
-    BaseType_t task_ret = xTaskCreate(gps_capture_task, "gps_capture", 2048, NULL, 5, NULL);
+    BaseType_t task_ret = xTaskCreate(gps_capture_task, "gps_capture", 4096, NULL, 5, NULL);
     if (task_ret != pdPASS)
     {
         ESP_LOGE(TAG, "Failed to create GPS capture task");
+        pps_filtered_gpio_deinit();
         pps_gpio_deinit();
         lidar_uart_deinit();
         gps_uart_deinit();
@@ -70,10 +82,11 @@ void app_main(void)
     }
     
     // Create LiDAR communication task (medium priority)
-    task_ret = xTaskCreate(lidar_comm_task, "lidar_comm", 2048, NULL, 4, NULL);
+    task_ret = xTaskCreate(lidar_comm_task, "lidar_comm", 4096, NULL, 4, NULL);
     if (task_ret != pdPASS)
     {
         ESP_LOGE(TAG, "Failed to create LiDAR communication task");
+        pps_filtered_gpio_deinit();
         pps_gpio_deinit();
         lidar_uart_deinit();
         gps_uart_deinit();
