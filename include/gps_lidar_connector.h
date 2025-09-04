@@ -85,10 +85,23 @@
 /**
  * @brief Timing protocol configuration
  */
-#define GPS_CAPTURE_WINDOW_MS    150  ///< GPS message capture window (ms)
+#define GPS_CAPTURE_WINDOW_MS    500  ///< GPS message capture window (ms) - extended
 #define LIDAR_COMM_WINDOW_MS     500  ///< LiDAR communication window (ms)
 #define LIDAR_COMM_START_MS      150  ///< LiDAR communication start delay (ms)
 #define LIDAR_COMM_END_MS        650  ///< LiDAR communication end delay (ms)
+
+/**
+ * @brief PPS filtering configuration
+ */
+#define PPS_SKIP_COUNT           4    ///< Skip 4, process 1 (5Hz -> 1Hz)
+#define PPS_FILTERED_PULSE_DURATION_US  100000  ///< PPS filtered pulse duration (100ms in microseconds)
+
+/**
+ * @brief Task configuration
+ */
+#define PPS_TASK_STACK_SIZE      4096 ///< Stack size for PPS tasks
+#define PPS_TASK_PRIORITY        6    ///< Priority for PPS interrupt task
+#define PPS_TIMER_TASK_PRIORITY  4    ///< Priority for PPS timer task
 
 /**
  * @brief GPS message configuration
@@ -96,6 +109,7 @@
 #define GPS_MSG_BUFFER_SIZE      256  ///< GPS message buffer size
 #define GPRMC_MSG_PREFIX        "$GPRMC"  ///< GPRMC message prefix
 #define GPS_MSG_MAX_LENGTH      82    ///< Maximum GPS message length (NMEA standard)
+#define NMEA_TERMINATOR_CRLF    "\r\n"  ///< NMEA standard termination (CRLF)
 
 /**
  * @brief Initialize GPS UART interface
